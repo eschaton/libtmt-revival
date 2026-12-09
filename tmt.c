@@ -31,6 +31,10 @@
 #include <string.h>
 #include "tmt.h"
 
+#if __APPLE__
+#define TMT_HAS_WCWIDTH 1   /* Apple platforms have wcwidth in <wchar.h> */
+#endif
+
 #define BUF_MAX 100
 #define PAR_MAX 8
 #define TITLE_MAX 128
