@@ -56,8 +56,6 @@
     TMTLINE *l = CLINE(vt);     \
     TMTCHAR *t = vt->tabs->chars
 
-#define HANDLER(name) static void name (TMT *vt) { COMMON_VARS;
-
 struct TMT{
     TMTPOINT curs, oldcurs;
     TMTATTRS attrs, oldattrs;
@@ -209,7 +207,10 @@ scrdn(TMT *vt, size_t r, ssize_t n)
     }
 }
 
-HANDLER(ed)
+static void
+ed(TMT *vt)
+{
+    COMMON_VARS; (void)t;
     size_t b = 0;
     size_t e = s->nline;
 
@@ -223,7 +224,10 @@ HANDLER(ed)
     clearlines(vt, b, e - b);
 }
 
-HANDLER(ich)
+static void
+ich(TMT *vt)
+{
+    COMMON_VARS; (void)t;
     size_t n = P1(0); /* XXX use MAX */
     if (n > s->ncol - c->c - 1) n = s->ncol - c->c - 1;
 
@@ -233,7 +237,10 @@ HANDLER(ich)
     clearline(vt, l, c->c, n);
 }
 
-HANDLER(dch)
+static void
+dch(TMT *vt)
+{
+    COMMON_VARS; (void)t;
     size_t n = P1(0); /* XXX use MAX */
     if (n > s->ncol - c->c) n = s->ncol - c->c;
     else if (n == 0) return;
@@ -252,7 +259,10 @@ HANDLER(dch)
      */
 }
 
-HANDLER(el)
+static void
+el(TMT *vt)
+{
+    COMMON_VARS; (void)t;
     switch (P0(0)){
         case 0: clearline(vt, l, c->c, vt->screen.ncol);         break;
         case 1: clearline(vt, l, 0, MIN(c->c + 1, s->ncol - 1)); break;
@@ -260,7 +270,10 @@ HANDLER(el)
     }
 }
 
-HANDLER(sgr)
+static void
+sgr(TMT *vt)
+{
+    COMMON_VARS; (void)c; (void)l; (void)s; (void)t;
     #define FGBG(c) *(P0(i) < 40? &vt->attrs.fg : &vt->attrs.bg) = c
     for (size_t i = 0; i < vt->npar; i++) switch (P0(i)){
         case  0: vt->attrs                    = defattrs;   break;
@@ -283,36 +296,54 @@ HANDLER(sgr)
     }
 }
 
-HANDLER(rep)
+static void
+rep(TMT *vt)
+{
+    COMMON_VARS; (void)s; (void)t;
     if (!c->c) return;
     wchar_t r = l->chars[c->c - 1].c;
     for (size_t i = 0; i < P1(0); i++)
         writecharatcurs(vt, r);
 }
 
-HANDLER(dsr)
+static void
+dsr(TMT *vt)
+{
+    COMMON_VARS; (void)l; (void)s; (void)t;
     char r[BUF_MAX + 1] = {0};
     snprintf(r, BUF_MAX, "\033[%zd;%zdR", c->r + 1, c->c + 1);
     CB(vt, TMT_MSG_ANSWER, (const char *)r);
 }
 
-HANDLER(resetparser)
+static void
+resetparser(TMT *vt)
+{
+    COMMON_VARS; (void)c; (void)l; (void)s; (void)t;
     memset(vt->pars, 0, sizeof(vt->pars));
     vt->q = vt->ntitle = vt->state = vt->npar = vt->arg = vt->ignored = (bool)0;
 }
 
-HANDLER(consumearg)
+static void
+consumearg(TMT *vt)
+{
+    COMMON_VARS; (void)c; (void)l; (void)s; (void)t;
     if (vt->npar < PAR_MAX)
         vt->pars[vt->npar++] = vt->arg;
     vt->arg = 0;
 }
 
-HANDLER(fixcursor)
+static void
+fixcursor(TMT *vt)
+{
+    COMMON_VARS; (void)l; (void)t;
     c->r = MIN(c->r, s->nline - 1);
     c->c = MIN(c->c, s->ncol - 1);
 }
 
-HANDLER(sm)
+static void
+sm(TMT *vt)
+{
+    COMMON_VARS; (void)c; (void)l; (void)s; (void)t;
     switch (P0(0)){
         case 25:
             CB(vt, TMT_MSG_CURSOR, "t");
@@ -325,7 +356,10 @@ HANDLER(sm)
     }
 }
 
-HANDLER(rm)
+static void
+rm(TMT *vt)
+{
+    COMMON_VARS; (void)c; (void)l; (void)s; (void)t;
     switch (P0(0)){
         case 25:
             CB(vt, TMT_MSG_CURSOR, "f");
@@ -338,7 +372,10 @@ HANDLER(rm)
     }
 }
 
-HANDLER(title)
+static void
+title(TMT *vt)
+{
+    COMMON_VARS; (void)c; (void)l; (void)s; (void)t;
     vt->title[vt->ntitle] = 0;
     if (vt->npar >= 1)
     {
@@ -352,7 +389,7 @@ HANDLER(title)
 static void
 reverse_nl(TMT *vt)
 {
-    COMMON_VARS;
+    COMMON_VARS; (void)l; (void)s; (void)t;
 
     vt->hang = 0;
 
@@ -365,7 +402,7 @@ reverse_nl(TMT *vt)
 static void
 nl(TMT *vt)
 {
-    COMMON_VARS;
+    COMMON_VARS; (void)l; (void)t;
 
     if (vt->hang)
     {
@@ -384,7 +421,7 @@ nl(TMT *vt)
 static void
 cr(TMT *vt)
 {
-    COMMON_VARS;
+    COMMON_VARS; (void)l; (void)s; (void)t;
     c->c = 0;
     if (vt->hang==1)
     {
@@ -627,7 +664,7 @@ dec_to_acs(TMT *vt, wchar_t w)
 static void
 writecharatcurs(TMT *vt, wchar_t w)
 {
-    COMMON_VARS;
+    COMMON_VARS; (void)l;(void)t;
 
     if (vt->hang == 2)
         scrup(vt, SCR_DEF, 1);
