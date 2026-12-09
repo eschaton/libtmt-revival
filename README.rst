@@ -612,6 +612,7 @@ Changes to the terminfo can certainly break things.
 License
 -------
 
+| Copyright (c) 2026 Christopher M. Hanson
 | Copyright (c) 2023 Murphy McCauley
 | Copyright (c) 2017 Rob King
 | All rights reserved.
