@@ -315,6 +315,14 @@ Functions
     Enables to disables Unicode mapping.  If true, recognized Unicode
     characters will be remapped to the equivalent ACS characters.
 
+`bool tmt_set_terminal_name(TMT *vt, const char *name);`
+    Sets the name of the terminal for XTVERSION. Copies the given name
+    string, if any.
+
+    If this function returns false, the set failed (only possible in
+    out-of-memory conditions). If this happens, the terminal is trashed
+    and the only valid operation is to close the terminal.
+
 Special Keys
 ------------
 

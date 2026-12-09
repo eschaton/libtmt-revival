@@ -132,6 +132,16 @@ tmt_set_unicode_decode(TMT *vt, bool v)
     return r;
 }
 
+bool
+tmt_set_terminal_name(TMT *vt, const char *name)
+{
+    if (vt->terminal_name) free(vt->terminal_name);
+    if (name) vt->terminal_name = strdup(name);
+    else vt->terminal_name = NULL;
+    if (name && !vt->terminal_name) return false;
+    return true;
+}
+
 static wchar_t
 tacs(const TMT *vt, unsigned char c)
 {
