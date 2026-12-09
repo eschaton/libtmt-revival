@@ -682,7 +682,6 @@ writecharatcurs(TMT *vt, wchar_t w)
 	w = dec_to_acs(vt, w);
 
     #ifdef TMT_HAS_WCWIDTH
-    extern int wcwidth(wchar_t c);
     if (wcwidth(w) > 1)  w = TMT_INVALID_CHAR;
     if (wcwidth(w) < 0) return;
     #endif
