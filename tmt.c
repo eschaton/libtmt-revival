@@ -56,32 +56,37 @@
     TMTLINE *l = CLINE(vt);     \
     TMTCHAR *t = vt->tabs->chars
 
+// VT100-derived terminals have a wrap behavior where the cursor "sticks"
+// at the end of a line instead of immediately wrapping.  This allows you
+// to use the last column without getting extra blank lines or
+// unintentionally scrolling the screen.  The logic we implement for it
+// is not exactly like that of a real VT100, but it seems to be
+// sufficient for things to work as expected in the use cases and with
+// the terminfo files I've tested with.  Specifically, I call the case
+// where the cursor has advanced exactly one position past the rightmost
+// column "hanging".  A rough description of the current algorithm is
+// that there are two cases which each have two sub-cases:
+// 1. You're hanging onto the next line below.  That is, you're not at
+//    the bottom of the screen/scrolling region.
+//    1a. If you receive a newline, hanging mode is canceled and nothing
+//        else happens.  In particular, you do *not* advanced to the next
+//        line.  You're already *at* the start of the "next" line.
+//    1b. If you receive a printable character, just cancel hanging mode.
+// 2. You're hanging past the bottom of the screen/scrolling region.
+//    2a. If you receive a newline or printable character, scroll the
+//        screen up one line and cancel hanging.
+//    2b. If you receive a cursor reposition or whatever, cancel hanging.
+typedef enum {
+    TMT_HANG_NONE = 0,
+    TMT_HANG_NEXT_LINE = 1,
+    TMT_HANG_BOTTOM = 2,
+} tmt_hang_t;
+
 struct TMT{
     TMTPOINT curs, oldcurs;
     TMTATTRS attrs, oldattrs;
 
-    // VT100-derived terminals have a wrap behavior where the cursor "sticks"
-    // at the end of a line instead of immediately wrapping.  This allows you
-    // to use the last column without getting extra blank lines or
-    // unintentionally scrolling the screen.  The logic we implement for it
-    // is not exactly like that of a real VT100, but it seems to be
-    // sufficient for things to work as expected in the use cases and with
-    // the terminfo files I've tested with.  Specifically, I call the case
-    // where the cursor has advanced exactly one position past the rightmost
-    // column "hanging".  A rough description of the current algorithm is
-    // that there are two cases which each have two sub-cases:
-    // 1. You're hanging onto the next line below.  That is, you're not at
-    //    the bottom of the screen/scrolling region.
-    //    1a. If you receive a newline, hanging mode is canceled and nothing
-    //        else happens.  In particular, you do *not* advanced to the next
-    //        line.  You're already *at* the start of the "next" line.
-    //    2b. If you receive a printable character, just cancel hanging mode.
-    // 2. You're hanging past the bottom of the screen/scrolling region.
-    //    2a. If you receive a newline or printable character, scroll the
-    //        screen up one line and cancel hanging.
-    //    2b. If you receive a cursor reposition or whatever, cancel hanging.
-    // Below, hang is 0 if not hanging, or 1 or 2 as described above.
-    int hang;
+    tmt_hang_t hang;
 
     // Name of the terminal for XTVERSION (if null, use default).
     char * terminal_name;
@@ -391,7 +396,7 @@ reverse_nl(TMT *vt)
 {
     COMMON_VARS; (void)l; (void)s; (void)t;
 
-    vt->hang = 0;
+    vt->hang = TMT_HANG_NONE;
 
     if (c->r == vt->minline)
         scrdn(vt, SCR_DEF, 1);
@@ -404,11 +409,11 @@ nl(TMT *vt)
 {
     COMMON_VARS; (void)l; (void)t;
 
-    if (vt->hang)
+    if (vt->hang != TMT_HANG_NONE)
     {
-        if (vt->hang == 2)
+        if (vt->hang == TMT_HANG_BOTTOM)
             scrup(vt, SCR_DEF, 1);
-        vt->hang = 0;
+        vt->hang = TMT_HANG_NONE;
         return;
     }
 
@@ -423,9 +428,9 @@ cr(TMT *vt)
 {
     COMMON_VARS; (void)l; (void)s; (void)t;
     c->c = 0;
-    if (vt->hang==1)
+    if (vt->hang == TMT_HANG_NEXT_LINE)
     {
-        vt->hang = 0;
+        vt->hang = TMT_HANG_NONE;
         if (c->r > vt->minline && c->r <= vt->maxline)
             c->r--;
     }
@@ -666,9 +671,9 @@ writecharatcurs(TMT *vt, wchar_t w)
 {
     COMMON_VARS; (void)l;(void)t;
 
-    if (vt->hang == 2)
+    if (vt->hang == TMT_HANG_BOTTOM)
         scrup(vt, SCR_DEF, 1);
-    vt->hang = 0;
+    vt->hang = TMT_HANG_NONE;
 
     if (vt->decode_unicode)
     {
@@ -734,15 +739,15 @@ writecharatcurs(TMT *vt, wchar_t w)
     if (c->c < s->ncol - 1)
         c->c++;
     else{
-        vt->hang = 1;
+        vt->hang = TMT_HANG_NEXT_LINE;
         c->c = 0;
         c->r++;
     }
 
-    if (vt->hang && c->r > vt->maxline){
+    if ((vt->hang != TMT_HANG_NONE) && c->r > vt->maxline){
         c->r = vt->maxline;
-        if (vt->hang)
-            vt->hang = 2;
+        if (vt->hang != TMT_HANG_NONE)
+            vt->hang = TMT_HANG_BOTTOM;
     }
 }
 
@@ -770,7 +775,7 @@ tmt_write(TMT *vt, const char *s, size_t n)
 
     for (size_t p = 0; p < n; p++){
         if (handlechar(vt, s[p]))
-            vt->hang = 0;
+            vt->hang = TMT_HANG_NONE;
         else if (vt->acs)
             writecharatcurs(vt, tacs(vt, (unsigned char)s[p]));
         else if (vt->nmb >= BUF_MAX)
